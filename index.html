@@ -1,0 +1,614 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>Space Runner 3D</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:#000;overflow:hidden;font-family:'Segoe UI',Arial,sans-serif}
+#gc{position:fixed;top:0;left:0;width:100%;height:100%}
+#hud{position:fixed;top:0;left:0;right:0;bottom:0;pointer-events:none;z-index:10}
+#score{position:absolute;top:20px;left:50%;transform:translateX(-50%);color:#00e5ff;font-size:28px;font-weight:bold;text-shadow:0 0 15px #00e5ff;white-space:nowrap}
+#lives{position:absolute;top:20px;left:20px;font-size:22px;letter-spacing:2px}
+#level{position:absolute;top:20px;right:20px;color:#ffaa00;font-size:17px;font-weight:bold;text-shadow:0 0 10px #ffaa00;text-align:right}
+#hint{position:absolute;bottom:20px;left:50%;transform:translateX(-50%);color:rgba(255,255,255,0.33);font-size:13px;text-align:center;white-space:nowrap}
+#lvlup{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);font-size:38px;font-weight:bold;color:#ffaa00;text-shadow:0 0 30px #ffaa00;display:none}
+@keyframes lvanim{0%{opacity:0;font-size:18px}20%{opacity:1;font-size:42px}70%{opacity:1;font-size:40px}100%{opacity:0;font-size:40px}}
+#ctrls{position:absolute;top:60px;right:14px;display:flex;flex-direction:column;gap:6px;pointer-events:all}
+.cb{background:rgba(0,0,0,0.6);border:1px solid rgba(255,255,255,0.18);border-radius:18px;color:#fff;padding:4px 12px;font-size:12px;cursor:pointer;transition:all 0.15s;white-space:nowrap}
+.cb:hover{background:rgba(255,255,255,0.1);border-color:rgba(255,255,255,0.36)}
+.cb.on{border-color:#00e5ff;color:#00e5ff;background:rgba(0,229,255,0.1)}
+.cb.off{opacity:0.4}
+.ov{position:fixed;top:0;left:0;right:0;bottom:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:rgba(0,0,15,0.91);z-index:20}
+.ov h1{font-size:clamp(30px,6vw,58px);font-weight:900;background:linear-gradient(135deg,#00e5ff,#7c4dff);-webkit-background-clip:text;-webkit-text-fill-color:transparent;filter:drop-shadow(0 0 22px rgba(0,229,255,0.6));margin-bottom:12px;letter-spacing:3px}
+.ov p{color:rgba(255,255,255,0.65);font-size:15px;margin:4px 0}
+.big{color:#ffaa00;font-size:44px;font-weight:bold;text-shadow:0 0 25px #ffaa00;margin:18px 0 4px}
+.sub{color:rgba(255,200,0,0.7);font-size:18px;margin-bottom:8px}
+.lsel{display:flex;gap:8px;margin:18px 0 4px}
+.lsel button{background:rgba(255,255,255,0.07);border:1px solid rgba(255,255,255,0.18);border-radius:20px;color:rgba(255,255,255,0.65);padding:5px 15px;font-size:13px;cursor:pointer;transition:all 0.15s}
+.lsel button:hover{background:rgba(255,255,255,0.14)}
+.lsel button.on{background:rgba(0,229,255,0.18);border-color:#00e5ff;color:#00e5ff}
+.btn{margin-top:24px;padding:14px 52px;font-size:19px;font-weight:bold;background:linear-gradient(135deg,#00e5ff,#7c4dff);border:none;border-radius:50px;color:#fff;cursor:pointer;letter-spacing:2px;transition:transform 0.15s,box-shadow 0.15s;box-shadow:0 0 32px rgba(0,229,255,0.42)}
+.btn:hover{transform:scale(1.07);box-shadow:0 0 52px rgba(0,229,255,0.7)}
+.btn:active{transform:scale(0.96)}
+.pop{position:absolute;font-size:22px;font-weight:bold;pointer-events:none;z-index:15;transform:translate(-50%,-50%);animation:fu 1.2s ease-out forwards}
+@keyframes fu{from{opacity:1;transform:translate(-50%,-50%) scale(1)}to{opacity:0;transform:translate(-50%,-150%) scale(1.3)}}
+</style>
+</head>
+<body>
+<div id="gc"></div>
+<div id="hud">
+  <div id="score">⭐ 0</div>
+  <div id="lives">❤️❤️❤️</div>
+  <div id="level"></div>
+  <div id="hint"></div>
+  <div id="lvlup"></div>
+  <div id="ctrls">
+    <button class="cb on" id="lang-btn">🌐 UZ</button>
+    <button class="cb on" id="mus-btn">🎵 ON</button>
+    <button class="cb on" id="sfx-btn">🔊 ON</button>
+  </div>
+</div>
+<div class="ov" id="ov">
+  <h1>🚀 SPACE RUNNER</h1>
+  <p id="ovp1"></p>
+  <p id="ovp2"></p>
+  <div class="lsel" id="ovls">
+    <button data-l="uz" class="on">🇺🇿 O'zbek</button>
+    <button data-l="ru">🇷🇺 Русский</button>
+    <button data-l="en">🇺🇸 English</button>
+  </div>
+  <button class="btn" id="sbtn"></button>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(() => {
+'use strict';
+
+// ── I18N ───────────────────────────────────────────────────────────────────
+const L = {
+  uz: {
+    dodge:   "Asteroidlardan qoching!",
+    collect: "Oltin yulduzlarni yig'ing!",
+    start:   "🎮 BOSHLASH",
+    again:   "🔄 QAYTA O'YNASH",
+    gover:   "💥 GAME OVER",
+    lvl:     "DARAJA",
+    hint:    "← → ↑ ↓  /  WASD  bilan harakatlaning  |  Telefon: suring",
+    lvlup:   "YANGI DARAJA!",
+  },
+  ru: {
+    dodge:   "Уклоняйтесь от астероидов!",
+    collect: "Собирайте золотые звёзды!",
+    start:   "🎮 НАЧАТЬ",
+    again:   "🔄 ИГРАТЬ СНОВА",
+    gover:   "💥 ИГРА ОКОНЧЕНА",
+    lvl:     "УРОВЕНЬ",
+    hint:    "← → ↑ ↓  /  WASD  для управления  |  Телефон: проведите",
+    lvlup:   "НОВЫЙ УРОВЕНЬ!",
+  },
+  en: {
+    dodge:   "Dodge the asteroids!",
+    collect: "Collect the golden stars!",
+    start:   "🎮 START",
+    again:   "🔄 PLAY AGAIN",
+    gover:   "💥 GAME OVER",
+    lvl:     "LEVEL",
+    hint:    "← → ↑ ↓  /  WASD  to move  |  Mobile: swipe",
+    lvlup:   "LEVEL UP!",
+  },
+};
+let lang = 'uz';
+const t = k => L[lang][k];
+
+function setLang(l) {
+  lang = l;
+  document.getElementById('lang-btn').textContent = '🌐 ' + l.toUpperCase();
+  document.getElementById('hint').textContent = t('hint');
+  document.getElementById('lvlup').textContent = t('lvlup');
+  document.querySelectorAll('.lsel button').forEach(b => b.classList.toggle('on', b.dataset.l === l));
+  updateHUD();
+  if (gstate === 'menu') {
+    document.getElementById('ovp1').textContent = t('dodge');
+    document.getElementById('ovp2').textContent = t('collect');
+    document.getElementById('sbtn').textContent = t('start');
+  } else if (gstate === 'over') {
+    const ov = document.getElementById('ov');
+    ov.querySelector('h1').textContent = t('gover');
+    ov.querySelector('.sub').textContent = t('lvl') + ': ' + glevel;
+    document.getElementById('sbtn').textContent = t('again');
+  }
+}
+
+// ── AUDIO ──────────────────────────────────────────────────────────────────
+let actx, mGain, sGain;
+let musicOn = true, sfxOn = true;
+let musicInt = null, beatIdx = 0, nextBeatT = 0;
+
+function initAudio() {
+  if (actx) { if (actx.state === 'suspended') actx.resume(); return; }
+  try {
+    actx = new (window.AudioContext || window.webkitAudioContext)();
+    const master = actx.createGain(); master.gain.value = 0.65; master.connect(actx.destination);
+    mGain = actx.createGain(); mGain.gain.value = 0.3; mGain.connect(master);
+    sGain = actx.createGain(); sGain.gain.value = 0.8; sGain.connect(master);
+  } catch(e) {}
+}
+
+function osc(type, freq, t0, dur, vol, dest) {
+  if (!actx) return;
+  const o = actx.createOscillator(); o.type = type; o.frequency.value = freq;
+  const g = actx.createGain();
+  g.gain.setValueAtTime(0, t0);
+  g.gain.linearRampToValueAtTime(vol, t0 + Math.min(0.025, dur * 0.15));
+  g.gain.setValueAtTime(vol, t0 + dur * 0.65);
+  g.gain.linearRampToValueAtTime(0, t0 + dur);
+  o.connect(g); g.connect(dest || sGain); o.start(t0); o.stop(t0 + dur + 0.01);
+}
+
+function noize(t0, dur, f1, f2, vol) {
+  if (!actx) return;
+  const sz = actx.sampleRate * dur | 0;
+  const buf = actx.createBuffer(1, sz, actx.sampleRate);
+  const d = buf.getChannelData(0);
+  for (let i = 0; i < sz; i++) d[i] = Math.random() * 2 - 1;
+  const n = actx.createBufferSource(); n.buffer = buf;
+  const fl = actx.createBiquadFilter(); fl.type = 'lowpass';
+  fl.frequency.setValueAtTime(f1, t0); fl.frequency.exponentialRampToValueAtTime(f2, t0 + dur);
+  const g = actx.createGain(); g.gain.setValueAtTime(vol, t0); g.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
+  n.connect(fl); fl.connect(g); g.connect(sGain); n.start(t0); n.stop(t0 + dur);
+}
+
+function sfxExplode() {
+  if (!sfxOn || !actx) return;
+  const t0 = actx.currentTime;
+  noize(t0, 0.5, 1000, 40, 0.9);
+  osc('sine', 110, t0, 0.38, 0.5);
+  osc('sawtooth', 55, t0, 0.25, 0.3);
+}
+
+function sfxStar() {
+  if (!sfxOn || !actx) return;
+  const t0 = actx.currentTime;
+  [523, 659, 784, 1047].forEach((f, i) => osc('sine', f, t0 + i * 0.065, 0.16, 0.3));
+}
+
+function sfxLevelUp() {
+  if (!sfxOn || !actx) return;
+  const t0 = actx.currentTime;
+  [392, 523, 659, 784, 1047].forEach((f, i) => osc('square', f, t0 + i * 0.1, 0.22, 0.15));
+}
+
+function sfxGameOver() {
+  if (!sfxOn || !actx) return;
+  const t0 = actx.currentTime;
+  [440, 330, 220, 165].forEach((f, i) => osc('sawtooth', f, t0 + i * 0.3, 0.5, 0.22));
+}
+
+function sfxHit() {
+  if (!sfxOn || !actx) return;
+  const t0 = actx.currentTime;
+  noize(t0, 0.18, 600, 80, 0.7);
+  osc('sine', 80, t0, 0.2, 0.4);
+}
+
+// Music — Cm pentatonic space ambient
+const MID  = [130.81, 155.56, 174.61, 196, 233.08]; // C3 Eb3 F3 G3 Bb3
+const HIGH = [261.63, 311.13, 349.23, 392, 466.16]; // C4 Eb4 F4 G4 Bb4
+const CHORDS = [
+  [130.81, 155.56, 196.00],  // Cm: C3 Eb3 G3
+  [103.83, 130.81, 155.56],  // Ab: Ab2 C3 Eb3
+  [174.61, 207.65, 261.63],  // Fm: F3 Ab3 C4
+  [116.54, 146.83, 174.61],  // Bb: Bb2 D3 F3
+];
+
+function scheduleMusic() {
+  if (!actx || !musicOn) return;
+  const TEMPO = 108;
+  const beatLen = 60 / TEMPO;
+  const sub = beatLen / 2;
+  const ahead = 0.28;
+
+  while (nextBeatT < actx.currentTime + ahead) {
+    const b = beatIdx, t0 = nextBeatT;
+
+    // Bass + pad chord every 16 subdivisions (~4.4s)
+    if (b % 16 === 0) {
+      const ch = CHORDS[Math.floor(b / 16) % CHORDS.length];
+      osc('sine', ch[0] * 0.5, t0, beatLen * 16, 0.12, mGain);          // bass
+      ch.forEach((f, i) => osc('sine', f, t0 + i*0.018, beatLen*14, 0.04, mGain)); // pad
+    }
+
+    // Arpeggio every subdivision
+    osc('triangle', MID[b % MID.length], t0, sub * 0.55, 0.07, mGain);
+
+    // High sparkle every 4 beats
+    if (b % 4 === 2)
+      osc('sine', HIGH[Math.random() * HIGH.length | 0], t0, sub * 0.38, 0.04, mGain);
+
+    // Off-beat arp note
+    if (b % 2 === 1)
+      osc('triangle', MID[(b + 2) % MID.length], t0, sub * 0.38, 0.04, mGain);
+
+    // Atmospheric texture every 32 beats
+    if (b % 32 === 16)
+      osc('sine', 65.41 * (Math.random() > 0.5 ? 1.5 : 2), t0, beatLen * 8, 0.03, mGain);
+
+    beatIdx++;
+    nextBeatT += sub;
+  }
+}
+
+function startMusic() {
+  stopMusic();
+  if (!musicOn || !actx) return;
+  beatIdx = 0; nextBeatT = actx.currentTime + 0.05;
+  scheduleMusic();
+  musicInt = setInterval(scheduleMusic, 35);
+}
+
+function stopMusic() { clearInterval(musicInt); musicInt = null; }
+
+function toggleMusic() {
+  musicOn = !musicOn;
+  const b = document.getElementById('mus-btn');
+  b.textContent = musicOn ? '🎵 ON' : '🎵 OFF';
+  b.classList.toggle('on', musicOn); b.classList.toggle('off', !musicOn);
+  if (musicOn && gstate === 'play') startMusic(); else stopMusic();
+}
+
+function toggleSFX() {
+  sfxOn = !sfxOn;
+  const b = document.getElementById('sfx-btn');
+  b.textContent = sfxOn ? '🔊 ON' : '🔇 OFF';
+  b.classList.toggle('on', sfxOn); b.classList.toggle('off', !sfxOn);
+}
+
+// ── RENDERER ─────────────────────────────────────────────────────────────
+const renderer = new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+document.getElementById('gc').appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.fog = new THREE.FogExp2(0x000011, 0.016);
+
+const camera = new THREE.PerspectiveCamera(68, innerWidth/innerHeight, 0.1, 500);
+camera.position.set(0, 1.5, 7);
+camera.lookAt(0, 0, -30);
+
+scene.add(new THREE.AmbientLight(0x0a0a33, 3));
+const dirL = new THREE.DirectionalLight(0x4488ff, 3);
+dirL.position.set(5, 15, 5); scene.add(dirL);
+const pLight = new THREE.PointLight(0x0066ff, 4, 8); scene.add(pLight);
+
+// Starfield
+{
+  const N = 9000, p = new Float32Array(N*3);
+  for (let i = 0; i < N*3; i++) p[i] = (Math.random()-0.5)*600;
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(p,3));
+  scene.add(new THREE.Points(geo, new THREE.PointsMaterial({color:0xffffff,size:0.3,sizeAttenuation:true})));
+}
+
+// Neon lane rings
+const rings = [];
+const RS = 9, RC = 25;
+for (let i = 0; i < RC; i++) {
+  const mat = new THREE.MeshBasicMaterial({
+    color: i%5===0 ? 0x0055cc : 0x001144,
+    transparent:true, opacity: i%5===0 ? 0.5 : 0.12
+  });
+  const r = new THREE.Mesh(new THREE.TorusGeometry(5,0.04,8,40), mat);
+  r.position.z = -i*RS;
+  scene.add(r); rings.push(r);
+}
+
+// ── HELPERS ───────────────────────────────────────────────────────────────
+const clamp = (v,a,b) => v<a?a:v>b?b:v;
+const rnd   = (a,b)   => a + Math.random()*(b-a);
+const d3    = (a,b)   => Math.sqrt((a.x-b.x)**2+(a.y-b.y)**2+(a.z-b.z)**2);
+
+// ── SHIP ─────────────────────────────────────────────────────────────────
+function buildShip() {
+  const g = new THREE.Group();
+  const body = new THREE.Mesh(
+    new THREE.ConeGeometry(0.28,1.3,10),
+    new THREE.MeshPhongMaterial({color:0x2277ff,emissive:0x001155,shininess:120})
+  );
+  body.rotation.x = -Math.PI/2; g.add(body);
+
+  const ck = new THREE.Mesh(
+    new THREE.SphereGeometry(0.2,12,8),
+    new THREE.MeshPhongMaterial({color:0x99eeff,transparent:true,opacity:0.75,emissive:0x003355})
+  );
+  ck.position.z = -0.25; g.add(ck);
+
+  const wM = new THREE.MeshPhongMaterial({color:0x1155cc,emissive:0x000822});
+  for (const s of [-1,1]) {
+    const w = new THREE.Mesh(new THREE.BoxGeometry(0.9,0.08,0.55), wM);
+    w.position.set(s*0.5,0,0.2); w.rotation.z = s*-0.15; g.add(w);
+  }
+
+  const eng = new THREE.Mesh(
+    new THREE.SphereGeometry(0.13,8,8),
+    new THREE.MeshBasicMaterial({color:0xff6600})
+  );
+  eng.position.z = 0.7; g.add(eng); // children[4]
+
+  const tr = new THREE.Mesh(
+    new THREE.ConeGeometry(0.12,0.9,8),
+    new THREE.MeshBasicMaterial({color:0xff4400,transparent:true,opacity:0.6})
+  );
+  tr.rotation.x = Math.PI/2; tr.position.z = 1.15; g.add(tr);
+  g.add(new THREE.PointLight(0x0033ff,2,4));
+  return g;
+}
+
+// ── ASTEROID ─────────────────────────────────────────────────────────────
+function buildAsteroid() {
+  const r = rnd(0.25, 0.6);
+  const geo = new THREE.DodecahedronGeometry(r, 0);
+  const pa = geo.attributes.position;
+  for (let i = 0; i < pa.count; i++)
+    pa.setXYZ(i, pa.getX(i)*rnd(0.78,1.22), pa.getY(i)*rnd(0.78,1.22), pa.getZ(i)*rnd(0.78,1.22));
+  geo.computeVertexNormals();
+  const mesh = new THREE.Mesh(geo,
+    new THREE.MeshPhongMaterial({color:[0x998866,0x776644,0x554433,0x887755][Math.random()*4|0],shininess:5})
+  );
+  mesh.position.set(rnd(-5,5), rnd(-4,4), -60);
+  mesh.rotation.set(Math.random()*6.28, Math.random()*6.28, Math.random()*6.28);
+  return {mesh,r, rx:rnd(-0.04,0.04),ry:rnd(-0.04,0.04),rz:rnd(-0.04,0.04),dx:rnd(-0.012,0.012),dy:rnd(-0.008,0.008)};
+}
+
+// ── STAR ─────────────────────────────────────────────────────────────────
+function buildStar() {
+  const g = new THREE.Group();
+  g.add(new THREE.Mesh(new THREE.OctahedronGeometry(0.32), new THREE.MeshBasicMaterial({color:0xffdd00})));
+  g.add(new THREE.Mesh(new THREE.SphereGeometry(0.55,8,8), new THREE.MeshBasicMaterial({color:0xffbb00,transparent:true,opacity:0.18})));
+  g.add(new THREE.PointLight(0xffaa00,3,4));
+  g.position.set(rnd(-4.5,4.5), rnd(-3.5,3.5), -60);
+  return {group:g, rot:rnd(0.03,0.07)};
+}
+
+// ── EXPLOSION ────────────────────────────────────────────────────────────
+const sparks = [];
+function explode(pos) {
+  for (let i = 0; i < 20; i++) {
+    const m = new THREE.Mesh(
+      new THREE.SphereGeometry(rnd(0.04,0.13)),
+      new THREE.MeshBasicMaterial({color:Math.random()>0.5?0xff6600:0xffaa00,transparent:true})
+    );
+    m.position.copy(pos); scene.add(m);
+    sparks.push({mesh:m, v:new THREE.Vector3(rnd(-0.2,0.2),rnd(-0.2,0.2),rnd(-0.07,0.07)), life:40+(Math.random()*20|0)});
+  }
+}
+
+function popup(text, wp, color) {
+  const proj = wp.clone().project(camera);
+  const el = document.createElement('div');
+  el.className='pop'; el.textContent=text;
+  el.style.left=`${(proj.x*0.5+0.5)*innerWidth}px`;
+  el.style.top=`${(1-(proj.y*0.5+0.5))*innerHeight}px`;
+  el.style.color=color;
+  document.getElementById('hud').appendChild(el);
+  setTimeout(()=>el.remove(), 1200);
+}
+
+// ── GAME STATE ────────────────────────────────────────────────────────────
+let gstate = 'menu';
+let gscore = 0, glives = 3, glevel = 1;
+let speed = 0.28, frame = 0;
+let ship = null, asteroids = [], stars = [];
+let inv = false, invF = 0;
+let astT = 0, starT = 0;
+
+function updateHUD() {
+  document.getElementById('score').textContent = '⭐ ' + gscore;
+  document.getElementById('lives').textContent = '❤️'.repeat(glives)+'🖤'.repeat(3-glives);
+  document.getElementById('level').textContent = t('lvl')+' '+glevel;
+}
+
+function showLvlUp() {
+  const el = document.getElementById('lvlup');
+  el.textContent = t('lvlup');
+  el.style.animation = 'none'; el.style.display = 'block';
+  void el.offsetHeight;
+  el.style.animation = 'lvanim 1.8s ease-out forwards';
+  setTimeout(()=>{ el.style.display='none'; el.style.animation=''; }, 1800);
+}
+
+// ── INPUT ─────────────────────────────────────────────────────────────────
+const keys = {};
+addEventListener('keydown', e => {
+  keys[e.key]=true;
+  if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' '].includes(e.key)) e.preventDefault();
+  if(e.key===' '&&gstate==='menu') startGame();
+});
+addEventListener('keyup', e => { keys[e.key]=false; });
+
+let tRef = null;
+renderer.domElement.addEventListener('touchstart', e=>{
+  tRef={x:e.touches[0].clientX,y:e.touches[0].clientY};
+},{passive:true});
+renderer.domElement.addEventListener('touchmove', e=>{
+  if(!tRef||!ship) return;
+  const dx=(e.touches[0].clientX-tRef.x)*0.014;
+  const dy=(e.touches[0].clientY-tRef.y)*0.014;
+  ship.position.x=clamp(ship.position.x+dx,-4.5,4.5);
+  ship.position.y=clamp(ship.position.y-dy,-3.5,3.5);
+  tRef={x:e.touches[0].clientX,y:e.touches[0].clientY};
+},{passive:true});
+renderer.domElement.addEventListener('touchend',()=>{tRef=null;},{passive:true});
+
+// ── GAME ──────────────────────────────────────────────────────────────────
+function startGame() {
+  initAudio();
+  startMusic();
+
+  if(ship) scene.remove(ship);
+  asteroids.forEach(a=>scene.remove(a.mesh));
+  stars.forEach(s=>scene.remove(s.group));
+  sparks.forEach(s=>scene.remove(s.mesh));
+  asteroids.length=stars.length=sparks.length=0;
+
+  gscore=0; glives=3; glevel=1;
+  speed=0.28; frame=0;
+  inv=false; invF=0;
+  astT=starT=0;
+
+  ship=buildShip(); ship.position.set(0,0,4); scene.add(ship);
+  gstate='play';
+  document.getElementById('ov').style.display='none';
+  updateHUD();
+}
+
+function endGame() {
+  gstate='over';
+  if(ship) ship.visible=false;
+  stopMusic();
+  sfxGameOver();
+
+  const ov = document.getElementById('ov');
+  ov.innerHTML = `
+    <h1>${t('gover')}</h1>
+    <div class="big">⭐ ${gscore}</div>
+    <div class="sub">${t('lvl')}: ${glevel}</div>
+    <div class="lsel">
+      <button data-l="uz" class="${lang==='uz'?'on':''}">🇺🇿 O'zbek</button>
+      <button data-l="ru" class="${lang==='ru'?'on':''}">🇷🇺 Русский</button>
+      <button data-l="en" class="${lang==='en'?'on':''}">🇺🇸 English</button>
+    </div>
+    <button class="btn" id="sbtn">${t('again')}</button>`;
+  ov.style.display='flex';
+  ov.querySelectorAll('.lsel button').forEach(b=>b.addEventListener('click',()=>setLang(b.dataset.l)));
+  document.getElementById('sbtn').addEventListener('click', startGame);
+}
+
+// ── MAIN LOOP ─────────────────────────────────────────────────────────────
+let prevT = performance.now();
+
+function loop(now) {
+  requestAnimationFrame(loop);
+  const dt = Math.min(now-prevT, 50);
+  prevT = now;
+
+  const rs = gstate==='play' ? speed : 0.04;
+  for (const ring of rings) {
+    ring.position.z += rs;
+    if (ring.position.z > 8) ring.position.z -= RC*RS;
+  }
+
+  if (gstate !== 'play') { renderer.render(scene, camera); return; }
+
+  frame++;
+
+  // Level up every 600 frames (~10s at 60fps)
+  if (frame%600 === 0) {
+    glevel++; speed=Math.min(0.28+glevel*0.07,1.3);
+    sfxLevelUp(); showLvlUp(); updateHUD();
+  }
+
+  // Score over time
+  if (frame%30===0) { gscore+=glevel; updateHUD(); }
+
+  // Movement
+  const ms = 0.095;
+  let mx=0, my=0;
+  if(keys['ArrowLeft']||keys['a']||keys['A']) mx=-1;
+  if(keys['ArrowRight']||keys['d']||keys['D']) mx=1;
+  if(keys['ArrowUp']||keys['w']||keys['W']) my=1;
+  if(keys['ArrowDown']||keys['s']||keys['S']) my=-1;
+
+  ship.position.x=clamp(ship.position.x+mx*ms,-4.5,4.5);
+  ship.position.y=clamp(ship.position.y+my*ms+Math.sin(frame*0.04)*0.004,-3.5,3.5);
+  ship.rotation.z+=(-mx*0.55-ship.rotation.z)*0.18;
+  ship.rotation.x+=(-my*0.25-ship.rotation.x)*0.18;
+
+  pLight.position.copy(ship.position);
+  if(ship.children[4]) ship.children[4].scale.setScalar(0.85+Math.random()*0.3);
+
+  camera.position.x+=(ship.position.x*0.08-camera.position.x)*0.05;
+  camera.position.y+=(ship.position.y*0.05+1.5-camera.position.y)*0.05;
+
+  // Spawn asteroids
+  astT+=dt;
+  const astI=Math.max(250,1300-glevel*85);
+  while(astT>=astI){
+    astT-=astI;
+    const n=Math.min(1+Math.floor(glevel/3),4);
+    for(let i=0;i<n;i++){const a=buildAsteroid();asteroids.push(a);scene.add(a.mesh);}
+  }
+
+  // Spawn stars
+  starT+=dt;
+  if(starT>=3500){starT=0;if(Math.random()>0.2){const s=buildStar();stars.push(s);scene.add(s.group);}}
+
+  // Update asteroids
+  for(let i=asteroids.length-1;i>=0;i--){
+    const a=asteroids[i];
+    a.mesh.position.z+=speed; a.mesh.position.x+=a.dx; a.mesh.position.y+=a.dy;
+    a.mesh.rotation.x+=a.rx; a.mesh.rotation.y+=a.ry; a.mesh.rotation.z+=a.rz;
+    if(!inv&&d3(ship.position,a.mesh.position)<a.r+0.42){
+      explode(a.mesh.position.clone()); sfxHit();
+      scene.remove(a.mesh); asteroids.splice(i,1);
+      glives--; inv=true; invF=150;
+      if(glives<=0){endGame();return;}
+      updateHUD(); continue;
+    }
+    if(a.mesh.position.z>8){scene.remove(a.mesh);asteroids.splice(i,1);}
+  }
+
+  // Update stars
+  for(let i=stars.length-1;i>=0;i--){
+    const s=stars[i];
+    s.group.position.z+=speed*0.82; s.group.rotation.y+=s.rot;
+    s.group.position.y+=Math.sin(frame*0.07+i)*0.007;
+    if(d3(ship.position,s.group.position)<0.85){
+      const pts=50*glevel; gscore+=pts;
+      popup('+'+pts, s.group.position.clone(), '#ffdd00');
+      sfxStar(); scene.remove(s.group); stars.splice(i,1);
+      updateHUD(); continue;
+    }
+    if(s.group.position.z>8){scene.remove(s.group);stars.splice(i,1);}
+  }
+
+  // Update sparks
+  for(let i=sparks.length-1;i>=0;i--){
+    const s=sparks[i];
+    s.mesh.position.add(s.v); s.v.multiplyScalar(0.92);
+    s.life--; s.mesh.material.opacity=s.life/60;
+    if(s.life<=0){scene.remove(s.mesh);sparks.splice(i,1);}
+  }
+
+  // Invincibility blink
+  if(inv){
+    invF--; ship.visible=Math.floor(invF/7)%2===0;
+    if(invF<=0){inv=false;ship.visible=true;}
+  }
+
+  renderer.render(scene, camera);
+}
+
+// ── EVENTS ────────────────────────────────────────────────────────────────
+document.getElementById('sbtn').addEventListener('click', startGame);
+document.getElementById('mus-btn').addEventListener('click',()=>{initAudio();toggleMusic();});
+document.getElementById('sfx-btn').addEventListener('click',()=>{initAudio();toggleSFX();});
+document.getElementById('lang-btn').addEventListener('click',()=>{
+  setLang(['uz','ru','en'][(['uz','ru','en'].indexOf(lang)+1)%3]);
+});
+document.querySelectorAll('#ovls button').forEach(b=>b.addEventListener('click',()=>setLang(b.dataset.l)));
+addEventListener('resize',()=>{
+  camera.aspect=innerWidth/innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth,innerHeight);
+});
+
+// ── BOOT ──────────────────────────────────────────────────────────────────
+setLang('uz');
+requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
